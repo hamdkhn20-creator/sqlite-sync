@@ -8,29 +8,38 @@ interface UserCreationProps {
 }
 
 /**
- * !! NOTE - DEMOSTRATION PURPOSES ONLY !!
- * Never perform requests using the SQLite Cloud API Key from the client-side.
- * This is just an example to dimostrate the restore of a user and its data
- * from the synced SQLite Cloud database.
+ * DEMO ONLY: never use a SQLite Cloud API key in client-side code
+ * for a real app.
  */
 const fetchRemoteUsers = async (): Promise<User[]> => {
+  const {
+    VITE_SQLITECLOUD_API_URL,
+    VITE_SQLITECLOUD_DATABASE,
+    VITE_SQLITECLOUD_API_KEY,
+  } = import.meta.env;
+
   const response = await fetch(
-    `${import.meta.env.VITE_SQLITECLOUD_API_URL}/rest/v1/users_sport?select=id,name`,
+    `${VITE_SQLITECLOUD_API_URL}/v2/weblite/${VITE_SQLITECLOUD_DATABASE}/users_sport`,
     {
-      method: "GET",
       headers: {
         Accept: "application/json",
-        Authorization: `Bearer ${import.meta.env.VITE_SQLITECLOUD_API_KEY || ""}`,
+        Authorization: `Bearer ${VITE_SQLITECLOUD_API_KEY || ""}`,
       },
     }
   );
-  
+
   if (!response.ok) {
     throw new Error(`Failed to fetch users: ${response.status}`);
   }
 
   const result = await response.json();
-  return result as User[];
+  const users = result.data ?? result;
+
+  if (!Array.isArray(users)) {
+    throw new Error("Unexpected response from SQLite Cloud");
+  }
+
+  return users as User[];
 };
 
 const UserCreation: React.FC<UserCreationProps> = ({
@@ -39,22 +48,17 @@ const UserCreation: React.FC<UserCreationProps> = ({
   currentUser,
 }) => {
   const [userName, setUserName] = useState("");
-  const [isCreating, setIsCreating] = useState(false);
   const [remoteUsers, setRemoteUsers] = useState<User[]>([]);
-  const [selectedRemoteUser, setSelectedRemoteUser] = useState<string>("");
+  const [selectedRemoteUser, setSelectedRemoteUser] = useState("");
   const [isLoadingRemoteUsers, setIsLoadingRemoteUsers] = useState(false);
-  const [isRestoring, setIsRestoring] = useState(false);
 
-  // Load remote users when component mounts
   useEffect(() => {
     const loadRemoteUsers = async () => {
       setIsLoadingRemoteUsers(true);
       try {
-        const users = await fetchRemoteUsers();
-        setRemoteUsers(users);
+        setRemoteUsers(await fetchRemoteUsers());
       } catch (error) {
         console.error("Failed to load remote users:", error);
-        alert("Failed to load remote users. Error: " + error);
       } finally {
         setIsLoadingRemoteUsers(false);
       }
@@ -63,41 +67,22 @@ const UserCreation: React.FC<UserCreationProps> = ({
     loadRemoteUsers();
   }, []);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!userName.trim()) return;
 
-    setIsCreating(true);
-    try {
-      onUserCreate({ id: "", name: userName.trim() } as User);
-      setUserName("");
-    } catch (error) {
-      console.error("Failed to create user:", error);
-      alert("Failed to create user. Please try again.");
-    } finally {
-      setIsCreating(false);
-    }
+    onUserCreate({ id: "", name: userName.trim() } as User);
+    setUserName("");
   };
 
-  const handleRestore = async () => {
-    if (!selectedRemoteUser) return;
-
+  const handleRestore = () => {
     const userToRestore = remoteUsers.find(
       (user) => user.id === selectedRemoteUser
     );
     if (!userToRestore) return;
 
-    setIsRestoring(true);
-    try {
-      // Restore user by adding to local database and logging in
-      onUserRestore(userToRestore);
-      setSelectedRemoteUser("");
-    } catch (error) {
-      console.error("Failed to restore user:", error);
-      alert("Failed to restore user. Please try again.");
-    } finally {
-      setIsRestoring(false);
-    }
+    onUserRestore(userToRestore);
+    setSelectedRemoteUser("");
   };
 
   if (currentUser && currentUser.name) {
@@ -107,7 +92,6 @@ const UserCreation: React.FC<UserCreationProps> = ({
   return (
     <div className="user-creation">
       <div className="user-actions">
-        {/* Create User Section */}
         <div className="create-user-section">
           <form onSubmit={handleSubmit} className="user-form">
             <input
@@ -116,27 +100,25 @@ const UserCreation: React.FC<UserCreationProps> = ({
               onChange={(e) => setUserName(e.target.value)}
               placeholder="Enter your name"
               className="user-input"
-              disabled={isCreating}
               required
             />
             <button
               type="submit"
               className="btn-create-user"
-              disabled={isCreating || !userName.trim()}
+              disabled={!userName.trim()}
             >
-              {isCreating ? "Creating..." : "Create User"}
+              Create User
             </button>
           </form>
         </div>
 
-        {/* Restore User Section */}
         <div className="restore-user-section">
           <div className="restore-form">
             <select
               value={selectedRemoteUser}
               onChange={(e) => setSelectedRemoteUser(e.target.value)}
               className="user-selector"
-              disabled={isLoadingRemoteUsers || isRestoring}
+              disabled={isLoadingRemoteUsers}
             >
               <option value="">
                 {isLoadingRemoteUsers
@@ -153,11 +135,9 @@ const UserCreation: React.FC<UserCreationProps> = ({
               type="button"
               onClick={handleRestore}
               className="btn-restore-user"
-              disabled={
-                !selectedRemoteUser || isRestoring || isLoadingRemoteUsers
-              }
+              disabled={!selectedRemoteUser || isLoadingRemoteUsers}
             >
-              {isRestoring ? "Restoring..." : "Restore from cloud"}
+              Restore from cloud
             </button>
           </div>
         </div>
